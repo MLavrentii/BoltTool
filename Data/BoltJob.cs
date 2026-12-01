@@ -72,6 +72,9 @@ namespace BoltToolApp.Data
         public string WipeoutLayer { get; set; } = "01_WIPEOUT";
         public bool SnapLengthToStandard { get; set; } = true;
         public BlockNameStyle NameStyle { get; set; } = BlockNameStyle.Simple;
+        /// <summary>One-block 2D assembly as a real AutoCAD dynamic block: the nut-side parts move along the bolt with a
+        /// grip on their inner face (linear parameter + move action, made by a scripted Block Editor run).</summary>
+        public bool Dynamic { get; set; }
         public string CustomName { get; set; }   // used with BlockNameStyle.Custom
         // ---- saved set this job came from (used by NameStyle.SetName and the block description) ----
         public string SetName { get; set; }

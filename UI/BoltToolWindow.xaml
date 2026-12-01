@@ -407,6 +407,8 @@
                                 <ComboBox x:Name="WipeLayerBox" IsEditable="True" LostFocus="OnChanged" SelectionChanged="OnChanged"/>
                                 <TextBlock Style="{StaticResource Hint}" Text="All lines are created on layer 0 with colour / linetype / lineweight ByBlock – only wipeouts go on this layer."/>
                                 <CheckBox x:Name="SnapCheck" Content="Length grip snaps to standard lengths" Checked="OnChanged" Unchecked="OnChanged"/>
+                                <CheckBox x:Name="DynamicCheck" Content="Dynamic block – nut side moves with a grip" Margin="0,10,0,0" Checked="OnChanged" Unchecked="OnChanged"/>
+                                <TextBlock x:Name="DynamicHint" Style="{StaticResource Hint}"/>
                                 <TextBlock Text="Block name" Style="{StaticResource Label}"/>
                                 <ComboBox x:Name="NameStyleBox" SelectionChanged="OnChanged"/>
                                 <TextBox x:Name="CustomNameBox" Margin="0,6,0,0" Visibility="Collapsed"

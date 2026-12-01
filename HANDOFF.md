@@ -220,6 +220,71 @@ AssemblyId, Role
     a red line warns when the name exists; overwriting always asks (MessageBox). Wheel over the closed name list is ignored.
 29. **Reset element sizes on size change (2026-11-26):** `SizeResetCheck` under Size (UiState.ResetOnSizeChange, default true).
     `OnSizeChanged` clears StackItem.Thickness / OuterD and job.ThreadLength; gaps stay.
+30. **Size label in the diagram (2026-11-26):** `StackDiagramControl` draws "M12×60" (bolt length; part alone: "M12") at the
+    left, the drawing is shifted right by the label width.
+31. **Dynamic block (2026-12-01, NOT TESTED):** `BoltJob.Dynamic`, `DynamicCheck` on View & Block. Only for a one-block 2D
+    assembly with nut-side parts (`BlockFactory.DynamicApplies`). `GetOrCreate` then renders fixed parts (bolt + head side)
+    and the nut side separately; nut-side lines / wipeouts go on temp layers `BT_DYN_MOVE` / `BT_DYN_MOVEW`.
+    `Commands.QueueDynamic` (from BT_BOLTINSERT / BT_BOLTMAKE / BT_BOLTUPDATE) creates the definition, and if it is not
+    dynamic yet sends `DynamicBlockMaker.Script` (AutoLISP: -BEDIT, UCS W, OSMODE 0, BPARAMETER _Linear start=ClampStart rim,
+    end=first nut-side part rim, label; "1" grip if asked; BACTIONTOOL _Move with (ssget "_A" temp layers); CHPROP back
+    to 0 / wipeout layer; BSAVE; BCLOSE; -PURGE temp layers) followed by the same command again. `_dynTried` prevents loops;
+    BLOCKEDITOR=1 on return -> error message. Plugin grips are skipped for dynamic refs. BOLTEDIT reads the "Distance*"
+    property -> ClampLength = dist / axisFactor - first gap. Unknowns to check in AutoCAD: exact BPARAMETER / BACTIONTOOL
+    prompt order, whether ssget "_A" sees the Block Editor entities and the parameter (DXF BLOCKLINEARPARAMETER), whether
+    the block comment survives BSAVE (simple names find the block by the [BT:hash] tag in the comment).
+32. **3D dynamic block (2026-12-01, NOT TESTED):** `DynamicApplies` no longer requires 2D. For Mesh3D / Solid3D `GetOrCreate`
+    calls `Write3D` twice (fixed parts, then nut-side parts on `BT_DYN_MOVE`); same script, parameter along block X with
+    the rim offset in +Y (Z = 0).
+33. **Dynamic block crash fix attempt (2026-12-01):** first version (whole Block Editor run inside one AutoLISP (progn (command
+    "-BEDIT" …) …)) CRASHED AutoCAD 2027 right after the Block Editor opened. Now: the script is plain command-line input
+    (one answer per line via SendStringToExecute, like typing), only small helper LISP lines; the block is renamed to
+    `BT_DYNTMP_xxxxxxxx` for the run and renamed back by `RestoreDynName` in the continuation command; every step appends
+    to `%APPDATA%\BoltTool\dynamic_log.txt` (steps 1–9 + OK / FAILED from .NET). The window no longer reads the layer
+    table while a command / the Block Editor is active (possible crash source: modeless window touching the DB).
+    If it still crashes: check the last step in dynamic_log.txt.
+34. **Dynamic block v3 (2026-12-01):** v2 opened the Block Editor and created the parameter, but BACTIONTOOL then asked the
+    user to pick the parameter and the objects (the AutoLISP answers (bt:par)/(bt:mov) were not accepted). Now the script
+    only does -BEDIT, then the plugin command `BT_DYNBUILD` (runs inside the Block Editor, command context): UCS W,
+    BPARAMETER via `ed.Command(Point3d…)`, finds the new parameter (new object whose class name contains
+    "LinearParameter", fallback "Parameter") and the objects on BT_DYN_MOVE*, calls
+    `ed.Command("_.BACTIONTOOL", "_Move", paramId, "", SelectionSet, "")`, moves the objects back to layer 0 / wipeout layer.
+    Then the script does BSAVE, BCLOSE, purge, continuation. Log lines 3–6 come from BT_DYNBUILD (incl. class names of the
+    new objects).
+35. **Dynamic block names (2026-12-01):** the user saw a meaningless name (the BT_DYNTMP_ temp name was never renamed back
+    because the continuation command got eaten by the manual prompts). Now the block keeps its real name during the
+    Block Editor run; only names with spaces get a temporary form (spaces -> _), restored by `RestoreDynName`.
+    Dynamic blocks get `_DYN` (Simple / SizeOnly / SetName: at the end; Full: after the view code; Custom: unchanged).
+36. **Grip-count prompt (2026-12-01):** AutoCAD 2027 (JP) asks "グリップの数を入力 [0/1/2] <2>" after the label location, and
+    Editor.Command waits for the user when an answer is missing (a later ed.Command("1") does not answer it; CMDACTIVE is
+    always on inside BT_DYNBUILD). Now all answers go in one call: BPARAMETER _Linear s e l "1". The CmdActive loops were
+    removed (an extra "" could repeat a command). The Block Editor cannot be hidden – it opens and closes for a moment.
+37. **Parameter pick (2026-12-01):** BPARAMETER with "1" grip works (screenshot: 距離1 with one grip at the nut side). BACTIONTOOL
+    still asked "パラメータを選択" – an ObjectId is not accepted there. Now ZOOM E, then the parameter is picked by its label
+    point (Point3d l) in the same ed.Command call; objects still as SelectionSet. If objects are asked next, try SELECT ss
+    first and "_P" in BACTIONTOOL. No public API creates dynamic parameters/actions without the Block Editor (ObjectARX does
+    not expose AcDbBlockParameter / AcDbEvalGraph authoring); alternative = template DWG with a pre-made dynamic block.
+38. **Move action by prompt events (2026-12-01):** v4 created the parameter but no action (BACTIONTOOL answers in a fixed
+    order did not match). `BT_DYNBUILD` is now `async void` and uses `ed.CommandAsync` step by step; Editor.PromptingFor*
+    events tell which prompt is open (entity -> label point l, selection -> SelectionSet + "", point -> "" (default
+    <Second>) then l, other -> ""). Loop while a prompt was seen / CommandInProgress contains BACTION. Every prompt is
+    logged. BSAVE / BCLOSE / purge / continuation are queued by BT_DYNBUILD at its end (`FinishScript` +
+    `PendingContinue`), so queued text can never be read as an answer while the async command waits.
+39. **Select-objects prompt (2026-12-01):** v5 test: parameter picked, then BACTIONTOOL stayed at "オブジェクトを選択" (no prompt event
+    raised for it), the loop ended, and the queued BSAVE / BCLOSE / (command …) were read as selection input
+    ("*選択無効*", "関数は取り消されました"). Now: prompt kind also from the prompt text (パラメータを選択 / オブジェクト / parameter /
+    object); an unreported prompt is assumed to be the parameter until picked, then the objects until given; every step
+    logs CommandInProgress; FinishScript starts with Esc Esc so a prompt left open is closed first.
+40. **Parameter-point prompt (2026-12-01):** v6 still gave a block with only the parameter. Most likely order in 2027:
+    parameter -> objects -> "parameter point [sTart/Second] <Second>", the last one again without a prompt event, so the
+    loop stopped and the Esc Esc of FinishScript cancelled BACTIONTOOL before it was created. Now after the objects an
+    unreported prompt is answered with "_Second" (keyword; harmless "unknown command" if nothing is open, an Enter
+    would repeat the last command). Log line 5 lists objects created by BACTIONTOOL ("none" = no action).
+    If this still fails: get dynamic_log.txt / F2 history from the user before changing more. Plan B: select the parts
+    with "_ALL" while the other layers are frozen (pure typed input).
+41. **Dynamic block WORKS (2026-12-01, confirmed by the owner in AutoCAD 2027 JP):** version of item 40 (parameter by label
+    point, objects as SelectionSet, unreported "parameter point" answered with "_Second"). Still open: min / max limit on
+    the parameter (nut side can be dragged past the head side), 3D dynamic not yet confirmed.
 
 ## 7. Things to check next
 
@@ -233,9 +298,8 @@ AssemblyId, Role
 ## 8. Not done / open
 
 ### Asked for by the owner, not delivered
-- **Real AutoCAD dynamic blocks.** Not possible through the .NET API (no public API to author parameters /
-  actions). The custom grips are the substitute and need the plugin loaded. If true dynamic blocks are a must,
-  the only route is a pre-authored template DWG or scripted BEDIT commands – neither was started.
+- **Real AutoCAD dynamic blocks.** Working in 2D since 2026-12-01 (items 31–41). No value set (min / max) on the
+  parameter yet; only the nut side moves (bolt length not dynamic); 3D not confirmed.
 - **Torque table for electrical terminals / busbars.** No verifiable public table was found, so none was
   added; only a warning note for conductor materials. Needs real values from JIS C 8201 / equipment makers.
 - **Different thread size per element** (e.g. another size of washer on the same bolt). Only thickness and

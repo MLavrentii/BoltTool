@@ -55,8 +55,15 @@ namespace BoltToolApp.UI
 
             const double padX = 10, top = 40, bottom = 46;      // room for the dimension rows
             double availH = Math.Max(20, ActualHeight - top - bottom);
-            double s = Math.Min((ActualWidth - 2 * padX) / (x1 - x0), availH / (2 * rMax));
-            double ox = (ActualWidth - (x1 - x0) * s) / 2, cy = top + availH / 2;
+
+            // size of the bolt on the left, e.g. "M12×60" (nut / washer alone: "M12")
+            string sizeText = (_job?.Size ?? _row.Size) + (PartKindInfo.IsBolt(bolt.Kind) && bolt.Length > 0 ? "×" + F(bolt.Length) : "");
+            var sizeFt = Ft(sizeText, Ink, 13, true);
+            double left = sizeFt.Width + 14;
+
+            double s = Math.Min((ActualWidth - left - padX) / (x1 - x0), availH / (2 * rMax));
+            double ox = left + (ActualWidth - left - padX - (x1 - x0) * s) / 2, cy = top + availH / 2;
+            dc.DrawText(sizeFt, new Point(4, cy - sizeFt.Height / 2));
             double X(double x) => ox + (x - x0) * s;
             Rect Box(double a, double b, double r) => new(X(a), cy - r * s, Math.Max(1, (b - a) * s), 2 * r * s);
 

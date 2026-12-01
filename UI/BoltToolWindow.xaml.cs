@@ -218,9 +218,14 @@ namespace BoltToolApp.UI
         {
             try
             {
-                var db = AcApp.DocumentManager.MdiActiveDocument?.Database;
+                var doc = AcApp.DocumentManager.MdiActiveDocument;
+                var db = doc?.Database;
                 if (db == null) return;
-                var names = LayerUtil.LayerNames(db);
+                // never touch the drawing while a command or the Block Editor is running (e.g. the dynamic-block script)
+                if (Convert.ToInt32(AcApp.GetSystemVariable("CMDACTIVE")) != 0 ||
+                    Convert.ToInt32(AcApp.GetSystemVariable("BLOCKEDITOR")) != 0) return;
+                List<string> names;
+                using (doc.LockDocument()) names = LayerUtil.LayerNames(db);
                 string cur = string.IsNullOrWhiteSpace(WipeLayerBox.Text) ? _job.WipeoutLayer : WipeLayerBox.Text;
                 _loading = true;
                 WipeLayerBox.Items.Clear();
@@ -270,6 +275,7 @@ namespace BoltToolApp.UI
             WipeLayerBox.Text = job.WipeoutLayer;
             SnapCheck.IsChecked = job.SnapLengthToStandard;
             Select(NameStyleBox, job.NameStyle);
+            DynamicCheck.IsChecked = job.Dynamic;
             CustomNameBox.Text = job.CustomName ?? "";
             FillBase();
             RebuildStackUi();
@@ -314,6 +320,7 @@ namespace BoltToolApp.UI
             if (!string.IsNullOrWhiteSpace(WipeLayerBox.Text)) j.WipeoutLayer = WipeLayerBox.Text.Trim();
             j.SnapLengthToStandard = SnapCheck.IsChecked == true;
             j.NameStyle = TagOf(NameStyleBox, j.NameStyle);
+            j.Dynamic = DynamicCheck.IsChecked == true;
             j.CustomName = CustomNameBox.Text.Trim();
 
             if (stdChanged)
@@ -329,6 +336,15 @@ namespace BoltToolApp.UI
             bool asm = j.IsAssembly;
             var lay = PartBuilder.ComputeLayout(j);
             UpdateNamePreview();
+            {
+                // dynamic block: only one-block assemblies with nut-side parts (2D: not in an end view)
+                bool ok = asm && !j.SeparateBlocks;
+                DynamicCheck.IsEnabled = ok;
+                DynamicHint.Text = !ok ? Loc.T("Needs: bolted connection and one block (untick “Separate block per part” on the Assembly tab).")
+                    : j.Dynamic && !BlockFactory.DynamicApplies(j) ? Loc.T("Not possible in this view or without nut-side parts – a normal block is made.")
+                    : j.Dynamic ? Loc.T("Real AutoCAD dynamic block: drag the grip on the inner face of the nut-side parts – they move together along the bolt. Works without this plugin. The bolt length is changed with BOLTEDIT.")
+                    : "";
+            }
             AsmPanel.IsEnabled = asm;
             AsmPanel.Opacity = asm ? 1 : 0.5;
             LengthPanel.Visibility = (asm || PartKindInfo.HasLength(j.Kind)) ? Visibility.Visible : Visibility.Hidden;
@@ -741,7 +757,8 @@ namespace BoltToolApp.UI
             try
             {
                 string view = _job.ViewCode();
-                string simple = BlockFactory.SimpleCode(_job) + (view == "SIDE" ? "" : "_" + view);
+                string dyn = BlockFactory.DynamicApplies(_job) ? "_DYN" : "";
+                string simple = BlockFactory.SimpleCode(_job) + (view == "SIDE" ? "" : "_" + view) + dyn;
                 string text = _job.NameStyle switch
                 {
                     BlockNameStyle.Full => Loc.T("Long name with standard, part code, size, view and a check code."),
@@ -749,8 +766,8 @@ namespace BoltToolApp.UI
                         Loc.F("No saved set loaded – the simple name is used: {0}", simple),
                     BlockNameStyle.SetName when !string.IsNullOrEmpty(_job.SetCode) && _job.SetCode != BlockFactory.SimpleCode(_job) =>
                         Loc.F("The parts no longer match the set “{0}” – the simple name is used: {1}", _job.SetName, simple),
-                    BlockNameStyle.SetName => Loc.F("Next block: {0}", BlockFactory.Clean(_job.SetName.Trim()) + (view == "SIDE" ? "" : "_" + view)),
-                    BlockNameStyle.SizeOnly => Loc.F("Next block: {0}", BlockFactory.SizeOnlyName(simple)),
+                    BlockNameStyle.SetName => Loc.F("Next block: {0}", BlockFactory.Clean(_job.SetName.Trim()) + (view == "SIDE" ? "" : "_" + view) + dyn),
+                    BlockNameStyle.SizeOnly => Loc.F("Next block: {0}", BlockFactory.SizeOnlyName(simple.Substring(0, simple.Length - dyn.Length)) + dyn),
                     BlockNameStyle.Custom when string.IsNullOrWhiteSpace(_job.CustomName) =>
                         Loc.F("Type the block name above – until then the simple name is used: {0}", simple),
                     BlockNameStyle.Custom => Loc.F("Next block: {0}", BlockFactory.CustomBlockName(_job.CustomName)),

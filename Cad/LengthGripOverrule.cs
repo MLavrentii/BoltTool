@@ -115,6 +115,7 @@ namespace BoltToolApp.Cad
                 if (entity is not BlockReference br) return;
                 var job = XDataUtil.Read(br);
                 if (job == null) return;
+                if (br.IsDynamicBlock) return;          // a dynamic block has its own grip; length via BOLTEDIT
                 string role = job.Role ?? BlockFactory.RoleSingle;
                 var xf = br.BlockTransform;
                 foreach (var (kind, x, radial) in GripDefs(job))

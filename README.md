@@ -101,7 +101,7 @@ for a pop-up explanation. The window reopens in the state it was closed in.
 | Sort to usual order | Washer against the part, then spring washer, then nut, thin nut last |
 | Element list | Every washer and nut in its real order from the head to the bolt end. Each row: kind, **T** thickness, **Ø** outer diameter, **gap** free space in front of it, ▲ ▼ to reorder, ✕ to remove. Clear T or Ø to go back to the standard size |
 | ＋ Add on the head side / nut side | Adds a plain washer, large washer, spring washer, hex nut, thin nut, flange nut, channel nut or channel nut + holder |
-| Diagram | Side view with the order, free gaps, clamp length, protrusion and bolt length |
+| Diagram | Side view with the bolt size on the left (e.g. M12×60), the order, free gaps, clamp length, protrusion and bolt length |
 | Choose standard length automatically | Picks the shortest standard length that fits everything plus the protrusion |
 | Thread sticking out beyond the last nut | Type it in pitches or in mm – the two boxes convert into each other |
 | Separate block per part | On: each part is its own block, inserted as a linked set. Off: one block for the whole connection |
@@ -242,6 +242,28 @@ the plugin is loaded.
 
 For a linked set (separate blocks), editing or stretching one part updates the others.
 
+### Dynamic block (works without the plugin)
+
+Tick **Dynamic block – nut side moves with a grip** on the View & Block tab (needs: bolted connection and **one block**
+– untick *Separate block per part* on the Assembly tab). Untick it for a normal (clean, static) block. It works for
+2D views (not the end views) and for 3D mesh / 3D solid output. On insert the tool builds a real AutoCAD dynamic block:
+
+- The bolt is drawn complete and stays fixed, together with the head-side parts.
+- The nut-side parts (e.g. washer, spring washer, nut) are one movable group with their own wipeouts (2D) or as
+  their own solids / meshes (3D). In 3D the grip lies in the block's XY plane on the rim of the group – easiest to use
+  in the Top or an iso view.
+- One grip sits on the inner face of that group (toward the head). Drag it: the group slides along the bolt, up to the
+  head-side parts. The value is the distance from the head-side contact face (clamp length + gap).
+- The Block Editor opens and closes by itself for a moment while it is built (scripted `BEDIT` → `BPARAMETER` Linear →
+  `BACTIONTOOL` Move → `BSAVE`). The block then works in any AutoCAD, also without this plugin.
+- The ▶ plugin grips are not shown on dynamic blocks. Change the bolt length with `BOLTEDIT`; it reads the moved
+  position as the new clamp length.
+- The block name follows the chosen name style and gets `_DYN` at the end, e.g. `12x60_BWSN_DYN`, `12x60_DYN`
+  (size only), `BT_ISO_ASM_M12x60_C20_SIDE_DYN_…` (full). A typed custom name stays exactly as typed.
+- Every step of the Block Editor run is written to `%APPDATA%\BoltTool\dynamic_log.txt` – send it when something goes wrong.
+- If the Block Editor step fails, the block is used as a normal block and the command line says so. If the Block
+  Editor stays open, close it with `BCLOSE` (discard changes).
+
 ## Block rules
 
 - Block origin **0,0,0 = connection point on the axis**. Choices for a connection: middle of the head top
@@ -343,6 +365,8 @@ Deleting a file resets that part to its defaults.
 - The v2 source compiles on AutoCAD 2027; the latest additions (channel nuts, clamp squeeze) still need testing in AutoCAD.
 - Blocks placed with an older version (before the element list) lose their washers / nuts links when edited; re-insert them.
 - The Japanese texts are unreviewed.
+- The dynamic block option drives the Block Editor by script (tested in 2D on AutoCAD 2027). There is no limit on
+  the dynamic grip yet: the nut side can be dragged past the head-side parts.
 - Blocks already in a drawing keep their old geometry after a plugin update; re-insert or `BOLTEDIT` them.
 
 ## Project layout
